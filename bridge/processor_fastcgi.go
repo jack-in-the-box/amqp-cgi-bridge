@@ -33,6 +33,12 @@ func NewFastCGIProcessor(net, addr, script string, log logger) Processor {
 		env["CONTENT_LENGTH"] = fmt.Sprint(len(body))
 		env["SCRIPT_FILENAME"] = script
 
+		// Debug: log all env vars being sent to FastCGI
+		log.Debugf("FastCGI request env vars:")
+		for k, v := range env {
+			log.Debugf("  %s: %q", k, v)
+		}
+
 		resp, err := conn.Request(env, bytes.NewReader(append(body, 13, 10, 13, 10)))
 		log.Debugf("FastCGI response: %v", resp)
 		conn.Close()

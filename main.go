@@ -46,6 +46,7 @@ func main() {
 	// parse flags
 	filename := flag.String("config", "config.yml", "Configuration")
 	logfmt := flag.String("log", "text", "Log format: json or text")
+	loglevel := flag.String("loglevel", "info", "Log level: debug, info or error")
 	printVersion := flag.Bool("v", false, "Print version")
 	flag.Parse()
 
@@ -59,6 +60,9 @@ func main() {
 		"app":     "amqp-cgi-bridge",
 		"version": version,
 	})
+
+	// Parse log level and create leveled logger
+	level := bridge.ParseLogLevel(*loglevel)
 
 	if err := load(*filename, &config); err != nil {
 		logger.Fatal(err)
@@ -84,9 +88,9 @@ func main() {
 			c.FastCGI.Net,
 			c.FastCGI.Addr,
 			c.FastCGI.ScriptName,
-			logger.Channel("fastcgi").With(log.R{
+			bridge.NewLeveledLogger(logger.Channel("fastcgi").With(log.R{
 				"script_name": c.FastCGI.ScriptName,
-			}),
+			}), level),
 		)
 
 		if c.Env != nil {
@@ -114,7 +118,7 @@ func main() {
 		})
 	}
 
-	cons := bridge.NewAMQPConsumer(ctx, config.AMQPURL, queues, logger.Channel("amqp"))
+	cons := bridge.NewAMQPConsumer(ctx, config.AMQPURL, queues, bridge.NewLeveledLogger(logger.Channel("amqp"), level))
 
 	signals := make(chan os.Signal)
 	signal.Notify(signals, os.Interrupt, os.Kill)
