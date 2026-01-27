@@ -15,6 +15,23 @@ go get github.com/skolodyazhnyy/amqp-cgi-bridge
 
 Application requires simple YAML configuration file which contains AMQP URL and list of queues to consume messages.
 
+### Command line options
+
+```
+amqp-cgi-bridge [options] [config.yml]
+
+Options:
+  -config string
+        Configuration file (default "config.yml")
+  -log string
+        Log format: json or text (default "text")
+  -loglevel string
+        Log level: debug, info or error (default "info")
+  -v    Print version
+```
+
+### Configuration file
+
 ```yaml
 # AMQP URI (see https://www.rabbitmq.com/uri-spec.html)
 amqp_url: "amqp://localhost"
