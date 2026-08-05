@@ -52,7 +52,19 @@ consumers:
     # additional environment variables
     env:
       QUEUE_NAME: "messages"
+
+  - # a consumer on another vhost, with its own connection
+    queue: "notifications"
+    amqp_url: "amqp://localhost/other-vhost"
+    fastcgi:
+      net: "tcp"
+      addr: "127.0.0.1:9000"
+      script_name: "/path/to/script.php"
 ```
+
+Each consumer may override `amqp_url` with its own value. Consumers sharing a URL share a single connection;
+consumers with different URLs get one connection each, which is how a single bridge process can consume queues
+from several vhosts. Without a per-consumer `amqp_url`, the root value is used.
 
 Then, you need to configure and start PHP-FPM server (or any other FastCGI server) to process messages.
 

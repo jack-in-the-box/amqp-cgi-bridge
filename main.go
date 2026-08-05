@@ -21,6 +21,7 @@ var config struct {
 	AMQPURL   string `yaml:"amqp_url"`
 	Consumers []struct {
 		Queue          string
+		AMQPURL        string `yaml:"amqp_url"`
 		Prefetch       *int
 		Parallelism    int
 		FailureTimeout time.Duration
@@ -69,7 +70,7 @@ func main() {
 	}
 
 	ctx := context.Background()
-	var queues []bridge.Queue
+	var targets []bridge.ConsumerTarget
 
 	for _, c := range config.Consumers {
 		if c.FastCGI.Net == "" {
@@ -109,16 +110,30 @@ func main() {
 			c.FailureTimeout = 10 * time.Second
 		}
 
-		queues = append(queues, bridge.Queue{
-			Name:           c.Queue,
-			Prefetch:       *c.Prefetch,
-			Parallelism:    c.Parallelism,
-			FailureTimeout: c.FailureTimeout,
-			Processor:      p,
+		amqpURL := c.AMQPURL
+		if amqpURL == "" {
+			amqpURL = config.AMQPURL
+		}
+
+		targets = append(targets, bridge.ConsumerTarget{
+			URL: amqpURL,
+			Queue: bridge.Queue{
+				Name:           c.Queue,
+				Prefetch:       *c.Prefetch,
+				Parallelism:    c.Parallelism,
+				FailureTimeout: c.FailureTimeout,
+				Processor:      p,
+			},
 		})
 	}
 
-	cons := bridge.NewAMQPConsumer(ctx, config.AMQPURL, queues, bridge.NewLeveledLogger(logger.Channel("amqp"), level))
+	groups := bridge.GroupByURL(targets)
+	consumers := make([]*bridge.AMQPConsumer, 0, len(groups))
+
+	for _, group := range groups {
+		groupLogger := logger.Channel("amqp").With(log.R{"vhost": bridge.VhostOf(group.URL)})
+		consumers = append(consumers, bridge.NewAMQPConsumer(ctx, group.URL, group.Queues, bridge.NewLeveledLogger(groupLogger, level)))
+	}
 
 	signals := make(chan os.Signal)
 	signal.Notify(signals, os.Interrupt, os.Kill)
@@ -126,5 +141,7 @@ func main() {
 	s := <-signals
 	logger.Infof("Signal %v received, stopping...", s)
 
-	cons.Stop()
+	for _, consumer := range consumers {
+		consumer.Stop()
+	}
 }
